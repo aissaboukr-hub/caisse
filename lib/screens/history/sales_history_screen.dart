@@ -500,33 +500,44 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
       return;
     }
 
+    // Liste pour stocker les logs
+    final logs = <String>[];
+
     setState(() {
       _isSheetsExporting = true;
       _sheetsStatus = '🔐 Connexion à Google...';
     });
 
     try {
-      debugPrint('🟡 DÉBUT EXPORT GOOGLE SHEETS');
+      logs.add('1️⃣ Début du processus');
 
-      debugPrint('🟡 Appel signIn...');
-      final connected = await _sheetsService.signIn();
-      debugPrint('🟡 Résultat signIn: $connected');
+      logs.add('2️⃣ Appel signIn...');
+      setState(() {});
+
+      bool connected = false;
+      try {
+        connected = await _sheetsService.signIn();
+        logs.add('3️⃣ signIn retourné: $connected');
+      } catch (signInError) {
+        logs.add('❌ ERREUR signIn: $signInError');
+        logs.add('❌ Type: ${signInError.runtimeType}');
+      }
 
       if (!connected) {
-        debugPrint('🔴 signIn a retourné false');
+        logs.add('❌ CONNEXION ÉCHOUÉE');
         if (!mounted) return;
         setState(() {
           _isSheetsExporting = false;
           _sheetsStatus = '';
         });
-        _showSnackBar(
-          '❌ Connexion échouée. Vérifie les logs dans la console.',
-          isError: true,
-        );
+        // Afficher les logs dans un dialog
+        _showLogsDialog(logs);
         return;
       }
 
-      debugPrint('🟢 Connecté! Début export...');
+      logs.add('4️⃣ Connecté avec succès!');
+      logs.add('   User: ${_sheetsService.userName}');
+      logs.add('   Email: ${_sheetsService.userEmail}');
 
       final now = DateTime.now();
       final dateStr =
@@ -541,12 +552,18 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
         _sheetsStatus = '📊 Création du tableur...';
       });
 
-      debugPrint('🟡 Appel exportSalesToGoogleSheets...');
-      final url = await _sheetsService.exportSalesToGoogleSheets(
-        sales: sales,
-        title: title,
-      );
-      debugPrint('🟡 URL obtenue: $url');
+      logs.add('5️⃣ Création spreadsheet...');
+      String? url;
+      try {
+        url = await _sheetsService.exportSalesToGoogleSheets(
+          sales: sales,
+          title: title,
+        );
+        logs.add('6️⃣ URL: $url');
+      } catch (exportError) {
+        logs.add('❌ ERREUR export: $exportError');
+        logs.add('❌ Type: ${exportError.runtimeType}');
+      }
 
       if (!mounted) return;
 
@@ -555,23 +572,25 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
           _isSheetsExporting = false;
           _sheetsStatus = '✅ Exporté avec succès!';
         });
+        logs.add('✅ SUCCÈS!');
         _showSheetsSuccessDialog(url);
       } else {
         setState(() {
           _isSheetsExporting = false;
           _sheetsStatus = '';
         });
-        _showSnackBar('❌ URL nulle', isError: true);
+        logs.add('❌ URL est null');
+        _showLogsDialog(logs);
       }
-    } catch (e, stackTrace) {
-      debugPrint('🔴 ERREUR EXPORT: $e');
-      debugPrint('🔴 STACK: $stackTrace');
+    } catch (e) {
+      logs.add('❌ ERREUR GÉNÉRALE: $e');
+      logs.add('❌ Type: ${e.runtimeType}');
       if (!mounted) return;
       setState(() {
         _isSheetsExporting = false;
         _sheetsStatus = '';
       });
-      _showSnackBar('❌ Erreur: $e', isError: true);
+      _showLogsDialog(logs);
     }
   }
 
@@ -663,6 +682,67 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =============================================
+  //     DIALOG LOGS (pour debug)
+  // =============================================
+
+  void _showLogsDialog(List<String> logs) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(Icons.bug_report, color: Colors.orange.shade700),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text('Logs de connexion',
+                  style: TextStyle(fontSize: 16)),
+            ),
+          ],
+        ),
+        content: Container(
+          width: double.maxFinite,
+          constraints: const BoxConstraints(maxHeight: 400),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: logs.map((log) {
+                final isError = log.contains('❌');
+                final isSuccess = log.contains('✅');
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(
+                    log,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontFamily: 'monospace',
+                      color: isError
+                          ? Colors.red.shade700
+                          : isSuccess
+                              ? Colors.green.shade700
+                              : Colors.grey.shade800,
+                      fontWeight: isError
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer'),
           ),
         ],
       ),
