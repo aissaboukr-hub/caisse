@@ -4,6 +4,8 @@ import '../../models/sale_model.dart';
 import '../../services/sale_service.dart';
 import '../../services/printer_service.dart';
 import '../../services/export_service.dart';
+import '../../services/google_sheets_service.dart';
+import '../../widgets/export_google_sheets_button.dart';
 
 class SalesHistoryScreen extends StatefulWidget {
   final String userRole;
