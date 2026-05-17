@@ -500,7 +500,6 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
       return;
     }
 
-    // Liste pour stocker les logs
     final logs = <String>[];
 
     setState(() {
@@ -512,30 +511,31 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
       logs.add('1️⃣ Début du processus');
 
       logs.add('2️⃣ Appel signIn...');
-      setState(() {});
-
-      bool connected = false;
-      try {
-        connected = await _sheetsService.signIn();
-        logs.add('3️⃣ signIn retourné: $connected');
-      } catch (signInError) {
-        logs.add('❌ ERREUR signIn: $signInError');
-        logs.add('❌ Type: ${signInError.runtimeType}');
-      }
+      
+      // Passer la liste de logs au service
+      final connected = await _sheetsService.signIn(debugLogs: logs);
+      logs.add('3️⃣ signIn retourné: $connected');
 
       if (!connected) {
-        logs.add('❌ CONNEXION ÉCHOUÉE');
+        logs.add('');
+        logs.add('═══ RÉSUMÉ ═══');
+        logs.add('La connexion a échoué.');
+        logs.add('Causes possibles:');
+        logs.add('• Client ID incorrect');
+        logs.add('• SHA-1 non configuré dans Google Cloud');
+        logs.add('• Écran de consentement non configuré');
+        logs.add('• Email non ajouté comme utilisateur test');
+        
         if (!mounted) return;
         setState(() {
           _isSheetsExporting = false;
           _sheetsStatus = '';
         });
-        // Afficher les logs dans un dialog
         _showLogsDialog(logs);
         return;
       }
 
-      logs.add('4️⃣ Connecté avec succès!');
+      logs.add('4️⃣ ✅ Connecté!');
       logs.add('   User: ${_sheetsService.userName}');
       logs.add('   Email: ${_sheetsService.userEmail}');
 
@@ -562,7 +562,6 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
         logs.add('6️⃣ URL: $url');
       } catch (exportError) {
         logs.add('❌ ERREUR export: $exportError');
-        logs.add('❌ Type: ${exportError.runtimeType}');
       }
 
       if (!mounted) return;
@@ -584,7 +583,6 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
       }
     } catch (e) {
       logs.add('❌ ERREUR GÉNÉRALE: $e');
-      logs.add('❌ Type: ${e.runtimeType}');
       if (!mounted) return;
       setState(() {
         _isSheetsExporting = false;

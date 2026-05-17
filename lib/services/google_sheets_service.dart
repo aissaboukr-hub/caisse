@@ -45,64 +45,77 @@ class GoogleSheetsService {
   //    CONNEXION GOOGLE
   // =============================================
 
-  Future<bool> signIn() async {
+  Future<bool> signIn({List<String>? debugLogs}) async {
     try {
-      debugPrint('═══════════════════════════════');
-      debugPrint('ÉTAPE 1: signIn() appelé');
-      debugPrint('═══════════════════════════════');
+      debugLogs?.add('  → signIn() démarré');
 
       // Si déjà connecté
       if (_currentUser != null && _sheetsApi != null) {
-        debugPrint('Déjà connecté, retour true');
+        debugLogs?.add('  → Déjà connecté');
         return true;
       }
 
-      debugPrint('ÉTAPE 2: Tentative signInSilently...');
-      _currentUser = await _googleSignIn.signInSilently();
-      debugPrint('signInSilently résultat: $_currentUser');
+      // Forcer la déconnexion d'abord pour éviter les états corrompus
+      debugLogs?.add('  → Déconnexion préalable...');
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
+      _currentUser = null;
+      _sheetsApi = null;
+      _driveApi = null;
 
+      // Tentative signInSilently
+      debugLogs?.add('  → signInSilently...');
+      try {
+        _currentUser = await _googleSignIn.signInSilently();
+        debugLogs?.add('  → signInSilently: ${_currentUser != null ? "OK" : "null"}');
+      } catch (e) {
+        debugLogs?.add('  → signInSilently erreur: $e');
+      }
+
+      // Si échec, signIn normal
       if (_currentUser == null) {
-        debugPrint('ÉTAPE 3: signInSilently échoué, signIn normal...');
-        _currentUser = await _googleSignIn.signIn();
-        debugPrint('signIn résultat: $_currentUser');
+        debugLogs?.add('  → signIn() normal...');
+        try {
+          _currentUser = await _googleSignIn.signIn();
+          debugLogs?.add('  → signIn résultat: ${_currentUser != null ? "OK" : "NULL (annulé ou échoué)"}');
+        } catch (e) {
+          debugLogs?.add('  → signIn erreur: $e');
+          debugLogs?.add('  → Type: ${e.runtimeType}');
+        }
       }
 
       if (_currentUser == null) {
-        debugPrint('❌ ERREUR: _currentUser est NULL après signIn');
+        debugLogs?.add('  → ❌ currentUser est NULL');
         return false;
       }
 
-      debugPrint('✅ Connecté: ${_currentUser!.displayName}');
-      debugPrint('✅ Email: ${_currentUser!.email}');
+      debugLogs?.add('  → ✅ Connecté: ${_currentUser!.email}');
 
-      debugPrint('ÉTAPE 4: authenticatedClient...');
+      // Obtenir le client HTTP
+      debugLogs?.add('  → authenticatedClient...');
       final httpClient = await _googleSignIn.authenticatedClient();
-      debugPrint('authenticatedClient résultat: $httpClient');
+      debugLogs?.add('  → httpClient: ${httpClient != null ? "OK" : "NULL"}');
 
       if (httpClient == null) {
-        debugPrint('❌ ERREUR: httpClient est NULL');
+        debugLogs?.add('  → ❌ httpClient NULL');
         _currentUser = null;
         return false;
       }
 
-      debugPrint('ÉTAPE 5: Création SheetsApi...');
+      // Créer les APIs
+      debugLogs?.add('  → Création SheetsApi...');
       _sheetsApi = SheetsApi(httpClient);
-      debugPrint('✅ SheetsApi créé');
+      debugLogs?.add('  → ✅ SheetsApi OK');
 
-      debugPrint('ÉTAPE 6: Création DriveApi...');
+      debugLogs?.add('  → Création DriveApi...');
       _driveApi = drive.DriveApi(httpClient);
-      debugPrint('✅ DriveApi créé');
+      debugLogs?.add('  → ✅ DriveApi OK');
 
-      debugPrint('═══════════════════════════════');
-      debugPrint('✅ CONNEXION RÉUSSIE!');
-      debugPrint('═══════════════════════════════');
       return true;
-    } catch (e, stackTrace) {
-      debugPrint('❌═════════════════════════════');
-      debugPrint('❌ ERREUR dans signIn(): $e');
-      debugPrint('❌ Type: ${e.runtimeType}');
-      debugPrint('❌ Stack: $stackTrace');
-      debugPrint('❌═════════════════════════════');
+    } catch (e) {
+      debugLogs?.add('  → ❌ EXCEPTION: $e');
+      debugLogs?.add('  → Type: ${e.runtimeType}');
       _currentUser = null;
       _sheetsApi = null;
       _driveApi = null;
