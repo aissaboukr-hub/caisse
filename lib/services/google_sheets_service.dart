@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:googleapis/sheets/v4.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
@@ -47,37 +46,33 @@ class GoogleSheetsService {
 
   Future<bool> signIn() async {
     try {
-      // Si déjà connecté
       if (_currentUser != null && _sheetsApi != null) {
         return true;
       }
 
-      // Tenter de récupérer une session existante
       _currentUser = await _googleSignIn.signInSilently();
       _currentUser ??= await _googleSignIn.signIn();
 
       if (_currentUser == null) {
-        debugPrint('❌ Connexion annulée par l\'utilisateur');
+        debugPrint('Connexion annulée par l\'utilisateur');
         return false;
       }
 
-      // Obtenir le client HTTP authentifié
       final httpClient = await _googleSignIn.authenticatedClient();
       if (httpClient == null) {
-        debugPrint('❌ Impossible d\'obtenir le client authentifié');
+        debugPrint('Impossible d\'obtenir le client authentifié');
         _currentUser = null;
         return false;
       }
 
-      // Initialiser les APIs
       _sheetsApi = SheetsApi(httpClient);
       _driveApi = drive.DriveApi(httpClient);
 
-      debugPrint('✅ Connecté: ${_currentUser!.displayName}');
-      debugPrint('   Email: ${_currentUser!.email}');
+      debugPrint('Connecté: ${_currentUser!.displayName}');
+      debugPrint('Email: ${_currentUser!.email}');
       return true;
     } catch (e) {
-      debugPrint('❌ Erreur connexion Google: $e');
+      debugPrint('Erreur connexion Google: $e');
       _currentUser = null;
       _sheetsApi = null;
       _driveApi = null;
@@ -98,7 +93,7 @@ class GoogleSheetsService {
       _currentUser = null;
       _sheetsApi = null;
       _driveApi = null;
-      debugPrint('🔌 Déconnecté de Google');
+      debugPrint('Déconnecté de Google');
     }
   }
 
@@ -117,7 +112,7 @@ class GoogleSheetsService {
         if (!connected) return null;
       }
 
-      debugPrint('📊 Création du spreadsheet...');
+      debugPrint('Création du spreadsheet...');
 
       // ═══════════════════════════════════
       //    ÉTAPE 2 : CRÉER LE SPREADSHEET
@@ -132,13 +127,13 @@ class GoogleSheetsService {
       final created = await _sheetsApi!.spreadsheets.create(spreadsheet);
       final spreadsheetId = created.spreadsheetId!;
 
-      debugPrint('✅ Spreadsheet créé: $spreadsheetId');
+      debugPrint('Spreadsheet créé: $spreadsheetId');
 
       // ═══════════════════════════════════
       //    ÉTAPE 3 : FEUILLE 1 - RÉSUMÉ
       // ═══════════════════════════════════
 
-      debugPrint('📝 Remplissage feuille résumé...');
+      debugPrint('Remplissage feuille résumé...');
 
       final summaryData = _buildSummaryData(sales);
 
@@ -149,18 +144,16 @@ class GoogleSheetsService {
         valueInputOption: 'USER_ENTERED',
       );
 
-      // Renommer Sheet1 → Résumé Ventes
       await _renameSheet(spreadsheetId, 0, 'Résumé Ventes');
 
-      debugPrint('✅ Feuille résumé terminée');
+      debugPrint('Feuille résumé terminée');
 
       // ═══════════════════════════════════
       //    ÉTAPE 4 : FEUILLE 2 - DÉTAILS
       // ═══════════════════════════════════
 
-      debugPrint('📝 Création feuille détails...');
+      debugPrint('Création feuille détails...');
 
-      // Ajouter une 2ème feuille
       final addSheetRequest = AddSheetRequest()
         ..properties = (SheetProperties()..title = 'Détails Articles');
 
@@ -170,7 +163,6 @@ class GoogleSheetsService {
         spreadsheetId,
       );
 
-      // Récupérer l'ID de la nouvelle feuille
       final detailSheetId =
           batchResponse.replies![0].addSheet!.properties!.sheetId!;
 
@@ -183,13 +175,13 @@ class GoogleSheetsService {
         valueInputOption: 'USER_ENTERED',
       );
 
-      debugPrint('✅ Feuille détails terminée');
+      debugPrint('Feuille détails terminée');
 
       // ═══════════════════════════════════
       //    ÉTAPE 5 : FEUILLE 3 - STATISTIQUES
       // ═══════════════════════════════════
 
-      debugPrint('📝 Création feuille statistiques...');
+      debugPrint('Création feuille statistiques...');
 
       final addStatsSheetRequest = AddSheetRequest()
         ..properties = (SheetProperties()..title = 'Statistiques');
@@ -213,13 +205,13 @@ class GoogleSheetsService {
         valueInputOption: 'USER_ENTERED',
       );
 
-      debugPrint('✅ Feuille statistiques terminée');
+      debugPrint('Feuille statistiques terminée');
 
       // ═══════════════════════════════════
       //    ÉTAPE 6 : MISE EN FORME
       // ═══════════════════════════════════
 
-      debugPrint('🎨 Application de la mise en forme...');
+      debugPrint('Application de la mise en forme...');
 
       await _applyFormatting(
         spreadsheetId: spreadsheetId,
@@ -229,7 +221,7 @@ class GoogleSheetsService {
         sales: sales,
       );
 
-      debugPrint('✅ Mise en forme terminée');
+      debugPrint('Mise en forme terminée');
 
       // ═══════════════════════════════════
       //    ÉTAPE 7 : URL FINALE
@@ -238,15 +230,14 @@ class GoogleSheetsService {
       final url =
           'https://docs.google.com/spreadsheets/d/$spreadsheetId';
 
-      debugPrint('');
       debugPrint('═══════════════════════════════════');
-      debugPrint('✅ EXPORT TERMINÉ AVEC SUCCÈS!');
+      debugPrint('EXPORT TERMINÉ AVEC SUCCÈS!');
       debugPrint('URL: $url');
       debugPrint('═══════════════════════════════════');
 
       return url;
     } catch (e) {
-      debugPrint('❌ Erreur export Google Sheets: $e');
+      debugPrint('Erreur export Google Sheets: $e');
       rethrow;
     }
   }
@@ -258,7 +249,6 @@ class GoogleSheetsService {
   List<List<dynamic>> _buildSummaryData(List<SaleModel> sales) {
     final rows = <List<dynamic>>[];
 
-    // ═══ En-têtes ═══
     rows.add([
       'N° Ticket',
       'Date',
@@ -272,7 +262,6 @@ class GoogleSheetsService {
       'Paiement',
     ]);
 
-    // ═══ Données ═══
     double grandTotal = 0;
     double totalPaid = 0;
     double totalChange = 0;
@@ -296,29 +285,14 @@ class GoogleSheetsService {
       ]);
     }
 
-    // ═══ Ligne vide ═══
     rows.add([]);
-
-    // ═══ Ligne totaux ═══
+    rows.add(['', '', '', '', '', '', 'TOTAL GÉNÉRAL', '', '', '']);
     rows.add([
       '',
       '',
       '',
       '',
-      '',
-      '',
-      'TOTAL GÉNÉRAL',
-      '',
-      '',
-      '',
-    ]);
-
-    rows.add([
-      '',
-      '',
-      '',
-      '',
-      sales.length, // Nombre de tickets
+      sales.length,
       '',
       grandTotal,
       totalPaid,
@@ -336,7 +310,6 @@ class GoogleSheetsService {
   List<List<dynamic>> _buildDetailData(List<SaleModel> sales) {
     final rows = <List<dynamic>>[];
 
-    // ═══ En-têtes ═══
     rows.add([
       'N° Ticket',
       'Date',
@@ -349,7 +322,6 @@ class GoogleSheetsService {
       'Montant (DZ)',
     ]);
 
-    // ═══ Données ═══
     for (final sale in sales) {
       for (int j = 0; j < sale.items.length; j++) {
         final item = sale.items[j];
@@ -377,7 +349,6 @@ class GoogleSheetsService {
   List<List<dynamic>> _buildStatsData(List<SaleModel> sales) {
     final rows = <List<dynamic>>[];
 
-    // Calculs
     double grandTotal = 0;
     double totalCash = 0;
     double totalMobile = 0;
@@ -387,7 +358,6 @@ class GoogleSheetsService {
     int cardCount = 0;
     int totalItems = 0;
 
-    // Compter les articles les plus vendus
     final Map<String, int> articleCount = {};
     final Map<String, double> articleRevenue = {};
 
@@ -421,11 +391,8 @@ class GoogleSheetsService {
       }
     }
 
-    // ═══ Titre ═══
     rows.add(['📊 STATISTIQUES DE VENTES']);
     rows.add([]);
-
-    // ═══ Résumé général ═══
     rows.add(['📋 RÉSUMÉ GÉNÉRAL']);
     rows.add(['Indicateur', 'Valeur']);
     rows.add(['Nombre de tickets', sales.length]);
@@ -437,7 +404,6 @@ class GoogleSheetsService {
     ]);
     rows.add([]);
 
-    // ═══ Paiements ═══
     rows.add(['💳 RÉPARTITION DES PAIEMENTS']);
     rows.add(['Méthode', 'Nombre', 'Montant', 'Pourcentage']);
     rows.add([
@@ -466,11 +432,9 @@ class GoogleSheetsService {
     ]);
     rows.add([]);
 
-    // ═══ Top articles ═══
     rows.add(['🏆 TOP ARTICLES LES PLUS VENDUS']);
     rows.add(['Article', 'Quantité vendue', 'Revenu total']);
 
-    // Trier par quantité
     final sortedArticles = articleCount.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
@@ -525,21 +489,18 @@ class GoogleSheetsService {
     //    FEUILLE RÉSUMÉ
     // ═══════════════════════════════════
 
-    // En-tête bleu foncé + blanc + gras
     requests.add(_createHeaderStyle(
       sheetId: summarySheetId,
       rowIndex: 0,
       endColumnIndex: 10,
     ));
 
-    // Largeur automatique colonnes
     requests.add(_autoResizeColumns(
       sheetId: summarySheetId,
       startCol: 0,
       endCol: 9,
     ));
 
-    // Ligne total en gras avec fond
     final totalRowIndex = sales.length + 3;
     requests.add(_createTotalStyle(
       sheetId: summarySheetId,
@@ -547,7 +508,6 @@ class GoogleSheetsService {
       endColumnIndex: 10,
     ));
 
-    // Figer la première ligne (en-têtes)
     requests.add(_freezeRow(
       sheetId: summarySheetId,
       rowCount: 1,
@@ -578,63 +538,54 @@ class GoogleSheetsService {
     //    FEUILLE STATISTIQUES
     // ═══════════════════════════════════
 
-    // Titre principal (ligne 0)
     requests.add(_createSectionTitle(
       sheetId: statsSheetId,
       rowIndex: 0,
       endColumnIndex: 4,
     ));
 
-    // Sous-titre Résumé (ligne 2)
     requests.add(_createSubTitle(
       sheetId: statsSheetId,
       rowIndex: 2,
       endColumnIndex: 4,
     ));
 
-    // En-tête tableau résumé (ligne 3)
     requests.add(_createHeaderStyle(
       sheetId: statsSheetId,
       rowIndex: 3,
       endColumnIndex: 2,
     ));
 
-    // Sous-titre Paiements (ligne 10)
     requests.add(_createSubTitle(
       sheetId: statsSheetId,
       rowIndex: 10,
       endColumnIndex: 4,
     ));
 
-    // En-tête tableau paiements (ligne 11)
     requests.add(_createHeaderStyle(
       sheetId: statsSheetId,
       rowIndex: 11,
       endColumnIndex: 4,
     ));
 
-    // Sous-titre Top articles (ligne 17)
     requests.add(_createSubTitle(
       sheetId: statsSheetId,
       rowIndex: 17,
       endColumnIndex: 4,
     ));
 
-    // En-tête tableau top articles (ligne 18)
     requests.add(_createHeaderStyle(
       sheetId: statsSheetId,
       rowIndex: 18,
       endColumnIndex: 3,
     ));
 
-    // Largeur colonnes stats
     requests.add(_autoResizeColumns(
       sheetId: statsSheetId,
       startCol: 0,
       endCol: 3,
     ));
 
-    // Figer
     requests.add(_freezeRow(
       sheetId: statsSheetId,
       rowCount: 1,
@@ -650,8 +601,22 @@ class GoogleSheetsService {
         spreadsheetId,
       );
     } catch (e) {
-      debugPrint('⚠️ Erreur mise en forme (non critique): $e');
+      debugPrint('Erreur mise en forme (non critique): $e');
     }
+  }
+
+  // ═══════════════════════════════════════════════
+  //    CRÉER UNE COULEUR GOOGLE SHEETS
+  // ═══════════════════════════════════════════════
+  //    ✅ CORRIGÉ : constructeur avec paramètres
+  //    au lieu de cascade + setters
+  // ═══════════════════════════════════════════════
+
+  Color _gsColor(double red, double green, double blue) {
+    return Color()
+      ..red = red
+      ..green = green
+      ..blue = blue;
   }
 
   // ═══════════════════════════════════════
@@ -664,6 +629,15 @@ class GoogleSheetsService {
     required int rowIndex,
     required int endColumnIndex,
   }) {
+    final headerFormat = CellFormat()
+      ..backgroundColor = _gsColor(0.1, 0.14, 0.49)
+      ..textFormat = (TextFormat()
+        ..foregroundColor = _gsColor(1.0, 1.0, 1.0)
+        ..bold = true
+        ..fontSize = 11)
+      ..horizontalAlignment = 'CENTER'
+      ..verticalAlignment = 'MIDDLE';
+
     return Request()
       ..repeatCell = (RepeatCellRequest()
         ..range = (GridRange()
@@ -673,20 +647,7 @@ class GoogleSheetsService {
           ..startColumnIndex = 0
           ..endColumnIndex = endColumnIndex)
         ..cell = (CellData()
-          ..userEnteredFormat = (CellFormat()
-            ..backgroundColor = const Color()
-              ..red = 0.1
-              ..green = 0.14
-              ..blue = 0.49
-            ..textFormat = (TextFormat()
-              ..foregroundColor = const Color()
-                ..red = 1.0
-                ..green = 1.0
-                ..blue = 1.0
-              ..bold = true
-              ..fontSize = 11)
-            ..horizontalAlignment = 'CENTER'
-            ..verticalAlignment = 'MIDDLE'))
+          ..userEnteredFormat = headerFormat)
         ..fields =
             'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)');
   }
@@ -697,6 +658,13 @@ class GoogleSheetsService {
     required int rowIndex,
     required int endColumnIndex,
   }) {
+    final totalFormat = CellFormat()
+      ..backgroundColor = _gsColor(0.91, 0.92, 0.96)
+      ..textFormat = (TextFormat()
+        ..bold = true
+        ..fontSize = 12)
+      ..horizontalAlignment = 'RIGHT';
+
     return Request()
       ..repeatCell = (RepeatCellRequest()
         ..range = (GridRange()
@@ -706,15 +674,7 @@ class GoogleSheetsService {
           ..startColumnIndex = 0
           ..endColumnIndex = endColumnIndex)
         ..cell = (CellData()
-          ..userEnteredFormat = (CellFormat()
-            ..backgroundColor = const Color()
-              ..red = 0.91
-              ..green = 0.92
-              ..blue = 0.96
-            ..textFormat = (TextFormat()
-              ..bold = true
-              ..fontSize = 12)
-            ..horizontalAlignment = 'RIGHT'))
+          ..userEnteredFormat = totalFormat)
         ..fields =
             'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment)');
   }
@@ -725,6 +685,13 @@ class GoogleSheetsService {
     required int rowIndex,
     required int endColumnIndex,
   }) {
+    final titleFormat = CellFormat()
+      ..backgroundColor = _gsColor(0.06, 0.52, 0.25)
+      ..textFormat = (TextFormat()
+        ..foregroundColor = _gsColor(1.0, 1.0, 1.0)
+        ..bold = true
+        ..fontSize = 14);
+
     return Request()
       ..repeatCell = (RepeatCellRequest()
         ..range = (GridRange()
@@ -734,18 +701,7 @@ class GoogleSheetsService {
           ..startColumnIndex = 0
           ..endColumnIndex = endColumnIndex)
         ..cell = (CellData()
-          ..userEnteredFormat = (CellFormat()
-            ..backgroundColor = const Color()
-              ..red = 0.06
-              ..green = 0.52
-              ..blue = 0.25
-            ..textFormat = (TextFormat()
-              ..foregroundColor = const Color()
-                ..red = 1.0
-                ..green = 1.0
-                ..blue = 1.0
-              ..bold = true
-              ..fontSize = 14)))
+          ..userEnteredFormat = titleFormat)
         ..fields =
             'userEnteredFormat(backgroundColor,textFormat)');
   }
@@ -756,6 +712,13 @@ class GoogleSheetsService {
     required int rowIndex,
     required int endColumnIndex,
   }) {
+    final subtitleFormat = CellFormat()
+      ..backgroundColor = _gsColor(0.85, 0.91, 1.0)
+      ..textFormat = (TextFormat()
+        ..bold = true
+        ..fontSize = 12
+        ..foregroundColor = _gsColor(0.06, 0.14, 0.39));
+
     return Request()
       ..repeatCell = (RepeatCellRequest()
         ..range = (GridRange()
@@ -765,18 +728,7 @@ class GoogleSheetsService {
           ..startColumnIndex = 0
           ..endColumnIndex = endColumnIndex)
         ..cell = (CellData()
-          ..userEnteredFormat = (CellFormat()
-            ..backgroundColor = const Color()
-              ..red = 0.85
-              ..green = 0.91
-              ..blue = 1.0
-            ..textFormat = (TextFormat()
-              ..bold = true
-              ..fontSize = 12
-              ..foregroundColor = const Color()
-                ..red = 0.06
-                ..green = 0.14
-                ..blue = 0.39)))
+          ..userEnteredFormat = subtitleFormat)
         ..fields =
             'userEnteredFormat(backgroundColor,textFormat)');
   }
