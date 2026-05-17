@@ -506,7 +506,28 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     });
 
     try {
-      // Générer le titre
+      debugPrint('🟡 DÉBUT EXPORT GOOGLE SHEETS');
+
+      debugPrint('🟡 Appel signIn...');
+      final connected = await _sheetsService.signIn();
+      debugPrint('🟡 Résultat signIn: $connected');
+
+      if (!connected) {
+        debugPrint('🔴 signIn a retourné false');
+        if (!mounted) return;
+        setState(() {
+          _isSheetsExporting = false;
+          _sheetsStatus = '';
+        });
+        _showSnackBar(
+          '❌ Connexion échouée. Vérifie les logs dans la console.',
+          isError: true,
+        );
+        return;
+      }
+
+      debugPrint('🟢 Connecté! Début export...');
+
       final now = DateTime.now();
       final dateStr =
           '${now.day.toString().padLeft(2, '0')}/'
@@ -520,10 +541,12 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
         _sheetsStatus = '📊 Création du tableur...';
       });
 
+      debugPrint('🟡 Appel exportSalesToGoogleSheets...');
       final url = await _sheetsService.exportSalesToGoogleSheets(
         sales: sales,
         title: title,
       );
+      debugPrint('🟡 URL obtenue: $url');
 
       if (!mounted) return;
 
@@ -532,16 +555,17 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
           _isSheetsExporting = false;
           _sheetsStatus = '✅ Exporté avec succès!';
         });
-
         _showSheetsSuccessDialog(url);
       } else {
         setState(() {
           _isSheetsExporting = false;
           _sheetsStatus = '';
         });
-        _showSnackBar('❌ Connexion annulée', isError: true);
+        _showSnackBar('❌ URL nulle', isError: true);
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('🔴 ERREUR EXPORT: $e');
+      debugPrint('🔴 STACK: $stackTrace');
       if (!mounted) return;
       setState(() {
         _isSheetsExporting = false;

@@ -47,33 +47,62 @@ class GoogleSheetsService {
 
   Future<bool> signIn() async {
     try {
+      debugPrint('═══════════════════════════════');
+      debugPrint('ÉTAPE 1: signIn() appelé');
+      debugPrint('═══════════════════════════════');
+
+      // Si déjà connecté
       if (_currentUser != null && _sheetsApi != null) {
+        debugPrint('Déjà connecté, retour true');
         return true;
       }
 
+      debugPrint('ÉTAPE 2: Tentative signInSilently...');
       _currentUser = await _googleSignIn.signInSilently();
-      _currentUser ??= await _googleSignIn.signIn();
+      debugPrint('signInSilently résultat: $_currentUser');
 
       if (_currentUser == null) {
-        debugPrint('Connexion annulée par l\'utilisateur');
+        debugPrint('ÉTAPE 3: signInSilently échoué, signIn normal...');
+        _currentUser = await _googleSignIn.signIn();
+        debugPrint('signIn résultat: $_currentUser');
+      }
+
+      if (_currentUser == null) {
+        debugPrint('❌ ERREUR: _currentUser est NULL après signIn');
         return false;
       }
 
+      debugPrint('✅ Connecté: ${_currentUser!.displayName}');
+      debugPrint('✅ Email: ${_currentUser!.email}');
+
+      debugPrint('ÉTAPE 4: authenticatedClient...');
       final httpClient = await _googleSignIn.authenticatedClient();
+      debugPrint('authenticatedClient résultat: $httpClient');
+
       if (httpClient == null) {
-        debugPrint('Impossible d\'obtenir le client authentifié');
+        debugPrint('❌ ERREUR: httpClient est NULL');
         _currentUser = null;
         return false;
       }
 
+      debugPrint('ÉTAPE 5: Création SheetsApi...');
       _sheetsApi = SheetsApi(httpClient);
-      _driveApi = drive.DriveApi(httpClient);
+      debugPrint('✅ SheetsApi créé');
 
-      debugPrint('Connecté: ${_currentUser!.displayName}');
-      debugPrint('Email: ${_currentUser!.email}');
+      debugPrint('ÉTAPE 6: Création DriveApi...');
+      _driveApi = drive.DriveApi(httpClient);
+      debugPrint('✅ DriveApi créé');
+
+      debugPrint('═══════════════════════════════');
+      debugPrint('✅ CONNEXION RÉUSSIE!');
+      debugPrint('═══════════════════════════════');
       return true;
-    } catch (e) {
-      debugPrint('Erreur connexion Google: $e');
+    } catch (e, stackTrace) {
+      debugPrint('❌═════════════════════════════');
+      debugPrint('❌ ERREUR dans signIn(): $e');
+      debugPrint('❌ Type: ${e.runtimeType}');
+      debugPrint('❌ Stack: $stackTrace');
+      debugPrint('❌═════════════════════════════');
       _currentUser = null;
       _sheetsApi = null;
       _driveApi = null;
