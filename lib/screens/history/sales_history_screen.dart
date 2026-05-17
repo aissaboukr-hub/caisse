@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../models/sale_model.dart';
 import '../../services/sale_service.dart';
 import '../../services/printer_service.dart';
 import '../../services/export_service.dart';
 import '../../services/google_sheets_service.dart';
-import '../../widgets/export_google_sheets_button.dart';
 
 class SalesHistoryScreen extends StatefulWidget {
   final String userRole;
@@ -23,6 +23,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
   final SaleService _saleService = SaleService();
   final PrinterService _printerService = PrinterService();
   final ExportService _exportService = ExportService();
+  final GoogleSheetsService _sheetsService = GoogleSheetsService();
   final TextEditingController _searchController = TextEditingController();
 
   String _searchQuery = '';
@@ -30,6 +31,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
   DateTime? _customStartDate;
   DateTime? _customEndDate;
   bool _isExporting = false;
+  bool _isSheetsExporting = false;
+  String _sheetsStatus = '';
 
   bool get _isAdmin => widget.userRole == 'admin';
 
@@ -139,8 +142,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
   }
 
   // =============================================
-  //     EXPORTER L'HISTORIQUE
-  //     ADMIN + CAISSIER
+  //     DIALOG D'EXPORT AVEC 3 OPTIONS
+  //     Excel + CSV + Google Sheets API
   // =============================================
 
   void _showExportDialog() {
@@ -160,44 +163,70 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
             Icon(Icons.upload_file, color: Colors.indigo.shade600),
             const SizedBox(width: 10),
             const Expanded(
-              child: Text('Exporter', style: TextStyle(fontSize: 18)),
+              child:
+                  Text('Exporter', style: TextStyle(fontSize: 18)),
             ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '${sales.length} vente(s) seront exportées avec les détails des articles.',
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
-            ),
-            const SizedBox(height: 20),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${sales.length} vente(s) • '
+                '${_periodStats['revenue'].toStringAsFixed(0)} DZ',
+                style: TextStyle(
+                    color: Colors.grey.shade600, fontSize: 14),
+              ),
+              const SizedBox(height: 20),
 
-            // Option Excel
-            _exportOption(
-              icon: Icons.table_chart,
-              color: Colors.green,
-              title: 'Fichier Excel (.xlsx)',
-              subtitle: 'Partager via Bluetooth, WhatsApp, Email...',
-              onTap: () {
-                Navigator.pop(ctx);
-                _exportToExcel();
-              },
-            ),
-            const SizedBox(height: 10),
+              // ═══════════════════════════════
+              //    OPTION 1 : EXCEL
+              // ═══════════════════════════════
+              _exportOption(
+                icon: Icons.table_chart,
+                color: Colors.green,
+                title: 'Fichier Excel (.xlsx)',
+                subtitle:
+                    'Partager via Bluetooth, WhatsApp, Email...',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _exportToExcel();
+                },
+              ),
+              const SizedBox(height: 10),
 
-            // Option CSV / Google Sheets
-            _exportOption(
-              icon: Icons.cloud_upload,
-              color: Colors.blue,
-              title: 'Google Sheets (.csv)',
-              subtitle: 'Importer dans Google Sheets',
-              onTap: () {
-                Navigator.pop(ctx);
-                _exportToCSV();
-              },
-            ),
-          ],
+              // ═══════════════════════════════
+              //    OPTION 2 : CSV
+              // ═══════════════════════════════
+              _exportOption(
+                icon: Icons.file_present,
+                color: Colors.orange,
+                title: 'Fichier CSV',
+                subtitle: 'Importer manuellement dans un tableur',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _exportToCSV();
+                },
+              ),
+              const SizedBox(height: 10),
+
+              // ═══════════════════════════════════════
+              //    OPTION 3 : GOOGLE SHEETS API
+              // ═══════════════════════════════════════
+              _exportOption(
+                icon: Icons.cloud_upload,
+                color: Colors.blue,
+                title: 'Google Sheets (API)',
+                subtitle: 'Export direct en ligne avec mise en forme',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _exportToGoogleSheets();
+                },
+                badge: 'DIRECT',
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -216,6 +245,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    String? badge,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -242,14 +272,40 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: color,
-                          fontSize: 15)),
+                  Row(
+                    children: [
+                      Text(title,
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: color,
+                              fontSize: 15)),
+                      if (badge != null) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius:
+                                BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badge,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
                   Text(subtitle,
                       style: TextStyle(
-                          color: Colors.grey.shade500, fontSize: 12)),
+                          color: Colors.grey.shade500,
+                          fontSize: 12)),
                 ],
               ),
             ),
@@ -271,7 +327,9 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     try {
       final now = DateTime.now();
       final dateStr =
-          '${now.day.toString().padLeft(2, '0')}${now.month.toString().padLeft(2, '0')}${now.year}';
+          '${now.day.toString().padLeft(2, '0')}'
+          '${now.month.toString().padLeft(2, '0')}'
+          '${now.year}';
       final fileName = 'Ventes_MaCaisse_$dateStr';
 
       final filePath = await _exportService.exportToExcel(
@@ -281,11 +339,9 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
 
       if (filePath != null) {
         setState(() => _isExporting = false);
-
-        // Ouvrir le menu de partage
         await _exportService.shareExcelFile(filePath);
-
-        _showSnackBar('✅ Fichier Excel créé et prêt à partager !',
+        _showSnackBar(
+            '✅ Fichier Excel créé et prêt à partager!',
             isError: false);
       } else {
         setState(() => _isExporting = false);
@@ -299,7 +355,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
   }
 
   // =============================================
-  //     EXPORT CSV + PARTAGE (GOOGLE SHEETS)
+  //     EXPORT CSV + PARTAGE
   // =============================================
 
   Future<void> _exportToCSV() async {
@@ -308,7 +364,9 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     try {
       final now = DateTime.now();
       final dateStr =
-          '${now.day.toString().padLeft(2, '0')}${now.month.toString().padLeft(2, '0')}${now.year}';
+          '${now.day.toString().padLeft(2, '0')}'
+          '${now.month.toString().padLeft(2, '0')}'
+          '${now.year}';
       final fileName = 'Ventes_MaCaisse_$dateStr';
 
       final filePath = await _exportService.exportToCSV(
@@ -318,7 +376,6 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
 
       setState(() => _isExporting = false);
 
-      // Afficher les instructions
       if (mounted) {
         _showGoogleSheetsInstructions(filePath);
       }
@@ -433,6 +490,184 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
   }
 
   // =============================================
+  //     EXPORT GOOGLE SHEETS API (DIRECT)
+  // =============================================
+
+  Future<void> _exportToGoogleSheets() async {
+    final sales = _filteredSales;
+    if (sales.isEmpty) {
+      _showSnackBar('⚠️ Aucune vente à exporter', isError: true);
+      return;
+    }
+
+    setState(() {
+      _isSheetsExporting = true;
+      _sheetsStatus = '🔐 Connexion à Google...';
+    });
+
+    try {
+      // Générer le titre
+      final now = DateTime.now();
+      final dateStr =
+          '${now.day.toString().padLeft(2, '0')}/'
+          '${now.month.toString().padLeft(2, '0')}/'
+          '${now.year}';
+      final timeStr =
+          '${now.hour}h${now.minute.toString().padLeft(2, '0')}';
+      final title = '📊 Ventes $dateStr - $timeStr';
+
+      setState(() {
+        _sheetsStatus = '📊 Création du tableur...';
+      });
+
+      final url = await _sheetsService.exportSalesToGoogleSheets(
+        sales: sales,
+        title: title,
+      );
+
+      if (!mounted) return;
+
+      if (url != null) {
+        setState(() {
+          _isSheetsExporting = false;
+          _sheetsStatus = '✅ Exporté avec succès!';
+        });
+
+        _showSheetsSuccessDialog(url);
+      } else {
+        setState(() {
+          _isSheetsExporting = false;
+          _sheetsStatus = '';
+        });
+        _showSnackBar('❌ Connexion annulée', isError: true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSheetsExporting = false;
+        _sheetsStatus = '';
+      });
+      _showSnackBar('❌ Erreur: $e', isError: true);
+    }
+  }
+
+  // =============================================
+  //     DIALOG SUCCÈS GOOGLE SHEETS
+  // =============================================
+
+  void _showSheetsSuccessDialog(String url) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(Icons.check_circle,
+                color: Colors.green.shade600, size: 28),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text('Export réussi!',
+                  style: TextStyle(fontSize: 18)),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Vos ventes ont été exportées dans Google Sheets :',
+              style: TextStyle(fontSize: 14),
+            ),
+            const SizedBox(height: 16),
+
+            // Liste des feuilles
+            _bulletPoint(Icons.summarize, 'Résumé des ventes',
+                Colors.indigo),
+            _bulletPoint(Icons.list_alt, 'Détails des articles',
+                Colors.blue),
+            _bulletPoint(Icons.analytics, 'Statistiques',
+                Colors.green),
+
+            const SizedBox(height: 16),
+
+            // Lien
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.link,
+                      size: 18, color: Colors.grey.shade600),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      url,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.blue.shade700,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openUrl(url);
+            },
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('Ouvrir Sheets'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green.shade700,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bulletPoint(IconData icon, String text, Color color) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 10),
+          Text(text, style: const TextStyle(fontSize: 14)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      _showSnackBar('Impossible d\'ouvrir le lien', isError: true);
+    }
+  }
+
+  // =============================================
   //     RÉ-IMPRIMER UN TICKET
   // =============================================
 
@@ -474,7 +709,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
       HapticFeedback.heavyImpact();
       _showSnackBar(
         printed
-            ? '✅ Ticket #${sale.id.substring(sale.id.length - 6)} ré-imprimé !'
+            ? '✅ Ticket #${sale.id.substring(sale.id.length - 6)} ré-imprimé!'
             : '❌ Erreur lors de la ré-impression',
         isError: !printed,
       );
@@ -572,11 +807,11 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
-          // ═══ BOUTON EXPORTER (ADMIN + CAISSIER) ═══
+          // ═══ BOUTON EXPORTER ═══
           Tooltip(
             message: 'Exporter',
             child: IconButton(
-              icon: _isExporting
+              icon: (_isExporting || _isSheetsExporting)
                   ? const SizedBox(
                       width: 20,
                       height: 20,
@@ -586,7 +821,9 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                       ),
                     )
                   : const Icon(Icons.upload_file_rounded),
-              onPressed: _isExporting ? null : _showExportDialog,
+              onPressed: (_isExporting || _isSheetsExporting)
+                  ? null
+                  : _showExportDialog,
             ),
           ),
 
@@ -1059,7 +1296,6 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
 
   // =============================================
   //     DÉTAILS DU TICKET
-  //  ⚠️ RÉ-IMPRIMER (TOUS) + SUPPRIMER (ADMIN)
   // =============================================
 
   void _showTicketDetails(SaleModel sale) {
@@ -1128,10 +1364,11 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                               Container(
                                 padding:
                                     const EdgeInsets.symmetric(
-                                        horizontal: 16, vertical: 8),
+                                        horizontal: 16,
+                                        vertical: 8),
                                 decoration: BoxDecoration(
-                                  color:
-                                      Colors.white.withOpacity(0.15),
+                                  color: Colors.white
+                                      .withOpacity(0.15),
                                   borderRadius:
                                       BorderRadius.circular(12),
                                 ),
@@ -1140,14 +1377,17 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                     _headerRow('N° Ticket',
                                         '#${sale.id.substring(sale.id.length - 6)}'),
                                     const SizedBox(height: 4),
-                                    _headerRow(
-                                        'Date', sale.formattedDateTime),
+                                    _headerRow('Date',
+                                        sale.formattedDateTime),
                                     const SizedBox(height: 4),
                                     _headerRow(
-                                        'Caissier', sale.cashierName),
+                                        'Caissier',
+                                        sale.cashierName),
                                     const SizedBox(height: 4),
-                                    _headerRow('Paiement',
-                                        _paymentLabel(sale.paymentMethod)),
+                                    _headerRow(
+                                        'Paiement',
+                                        _paymentLabel(
+                                            sale.paymentMethod)),
                                   ],
                                 ),
                               ),
@@ -1161,7 +1401,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: Colors.grey.shade50,
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius:
+                                BorderRadius.circular(16),
                             border: Border.all(
                                 color: Colors.grey.shade200),
                           ),
@@ -1170,8 +1411,10 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                 CrossAxisAlignment.start,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 10),
+                                padding:
+                                    const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10),
                                 decoration: BoxDecoration(
                                   color: Colors.indigo.shade50,
                                   borderRadius:
@@ -1181,14 +1424,17 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                   children: [
                                     Icon(Icons.list_alt,
                                         size: 18,
-                                        color: Colors.indigo.shade700),
+                                        color: Colors
+                                            .indigo.shade700),
                                     const SizedBox(width: 8),
                                     Text(
                                       '${sale.items.length} article(s) • ${sale.totalItems} pièce(s)',
                                       style: TextStyle(
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight:
+                                            FontWeight.bold,
                                         fontSize: 13,
-                                        color: Colors.indigo.shade700,
+                                        color: Colors
+                                            .indigo.shade700,
                                       ),
                                     ),
                                   ],
@@ -1200,15 +1446,18 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                 final isEven = index % 2 == 0;
 
                                 return Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 10),
+                                  padding:
+                                      const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 10),
                                   decoration: BoxDecoration(
                                     color: isEven
                                         ? Colors.white
                                         : Colors.grey.shade50,
                                     border: Border(
                                       bottom: BorderSide(
-                                        color: Colors.grey.shade200,
+                                        color:
+                                            Colors.grey.shade200,
                                         width: 0.5,
                                       ),
                                     ),
@@ -1219,7 +1468,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                     children: [
                                       Row(
                                         crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                            CrossAxisAlignment
+                                                .start,
                                         children: [
                                           Text(
                                             '${index + 1}.',
@@ -1227,27 +1477,30 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                               fontSize: 12,
                                               fontWeight:
                                                   FontWeight.bold,
-                                              color:
-                                                  Colors.grey.shade500,
+                                              color: Colors
+                                                  .grey.shade500,
                                             ),
                                           ),
                                           const SizedBox(width: 6),
                                           Container(
-                                            padding:
-                                                const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 3),
-                                            decoration: BoxDecoration(
+                                            padding: const EdgeInsets
+                                                .symmetric(
+                                                horizontal: 8,
+                                                vertical: 3),
+                                            decoration:
+                                                BoxDecoration(
                                               color: Colors
                                                   .indigo.shade600,
                                               borderRadius:
-                                                  BorderRadius.circular(
-                                                      6),
+                                                  BorderRadius
+                                                      .circular(6),
                                             ),
                                             child: Text(
                                               'x${item.quantity}',
-                                              style: const TextStyle(
-                                                color: Colors.white,
+                                              style:
+                                                  const TextStyle(
+                                                color:
+                                                    Colors.white,
                                                 fontWeight:
                                                     FontWeight.bold,
                                                 fontSize: 12,
@@ -1258,12 +1511,13 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                           Expanded(
                                             child: Text(
                                               item.product.name,
-                                              style: const TextStyle(
+                                              style:
+                                                  const TextStyle(
                                                 fontWeight:
                                                     FontWeight.w600,
                                                 fontSize: 14,
-                                                color:
-                                                    Color(0xFF2D3436),
+                                                color: Color(
+                                                    0xFF2D3436),
                                               ),
                                               softWrap: true,
                                             ),
@@ -1284,8 +1538,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                               'P.U: ${item.product.price.toStringAsFixed(0)} DZ',
                                               style: TextStyle(
                                                 fontSize: 12,
-                                                color:
-                                                    Colors.grey.shade500,
+                                                color: Colors
+                                                    .grey.shade500,
                                               ),
                                             ),
                                             Text(
@@ -1315,7 +1569,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: Colors.indigo.shade50,
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius:
+                                BorderRadius.circular(16),
                             border: Border.all(
                                 color: Colors.indigo.shade100),
                           ),
@@ -1341,7 +1596,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                         ),
                         const SizedBox(height: 20),
 
-                        // ═══ BOUTON RÉ-IMPRIMER (TOUS) ═══
+                        // ═══ BOUTON RÉ-IMPRIMER ═══
                         SizedBox(
                           width: double.infinity,
                           height: 52,
@@ -1350,7 +1605,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                               Navigator.pop(ctx);
                               _reprintTicket(sale);
                             },
-                            icon: const Icon(Icons.print, size: 22),
+                            icon:
+                                const Icon(Icons.print, size: 22),
                             label: const Text(
                               'RÉ-IMPRIMER LE TICKET',
                               style: TextStyle(
@@ -1359,7 +1615,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                   letterSpacing: 1),
                             ),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.green.shade600,
+                              backgroundColor:
+                                  Colors.green.shade600,
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius:
@@ -1387,17 +1644,20 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                       color: Colors.red),
                                   label: Text('Supprimer',
                                       style: TextStyle(
-                                          color: Colors.red.shade600)),
+                                          color: Colors
+                                              .red.shade600)),
                                   style: OutlinedButton.styleFrom(
                                     padding:
                                         const EdgeInsets.symmetric(
                                             vertical: 14),
                                     shape: RoundedRectangleBorder(
                                       borderRadius:
-                                          BorderRadius.circular(14),
+                                          BorderRadius.circular(
+                                              14),
                                     ),
                                     side: BorderSide(
-                                        color: Colors.red.shade200),
+                                        color:
+                                            Colors.red.shade200),
                                   ),
                                 ),
                               ),
@@ -1406,7 +1666,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                             Expanded(
                               flex: _isAdmin ? 2 : 1,
                               child: ElevatedButton.icon(
-                                onPressed: () => Navigator.pop(ctx),
+                                onPressed: () =>
+                                    Navigator.pop(ctx),
                                 icon: const Icon(Icons.close,
                                     size: 18),
                                 label: const Text('Fermer'),
@@ -1414,8 +1675,9 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                                   backgroundColor:
                                       Colors.indigo.shade600,
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 14),
+                                  padding:
+                                      const EdgeInsets.symmetric(
+                                          vertical: 14),
                                   shape: RoundedRectangleBorder(
                                     borderRadius:
                                         BorderRadius.circular(14),
@@ -1444,7 +1706,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
       children: [
         Text(label,
             style: TextStyle(
-                color: Colors.white.withOpacity(0.7), fontSize: 13)),
+                color: Colors.white.withOpacity(0.7),
+                fontSize: 13)),
         Text(value,
             style: const TextStyle(
                 color: Colors.white,
@@ -1467,8 +1730,9 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                     ? Colors.indigo.shade800
                     : Colors.grey.shade600,
                 fontSize: isBold ? 15 : 13,
-                fontWeight:
-                    isBold ? FontWeight.bold : FontWeight.normal,
+                fontWeight: isBold
+                    ? FontWeight.bold
+                    : FontWeight.normal,
               )),
           Text(value,
               style: TextStyle(
@@ -1498,13 +1762,14 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
             borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            Icon(Icons.delete_sweep, color: Colors.red.shade400),
+            Icon(Icons.delete_sweep,
+                color: Colors.red.shade400),
             const SizedBox(width: 10),
             const Text('Vider l\'historique'),
           ],
         ),
         content: const Text(
-          'Voulez-vous supprimer TOUT l\'historique ?\n\n'
+          'Voulez-vous supprimer TOUT l\'historique?\n\n'
           'Cette action est irréversible.',
         ),
         actions: [
