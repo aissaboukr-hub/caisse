@@ -25,6 +25,7 @@ class GoogleSheetsService {
       'https://www.googleapis.com/auth/spreadsheets',
       'https://www.googleapis.com/auth/drive.file',
     ],
+    clientId: '493141278936-ooepllepj915popufvv82qtkje8tsis5.apps.googleusercontent.com',
   );
 
   GoogleSignInAccount? _currentUser;
