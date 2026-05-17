@@ -7,6 +7,10 @@ import 'package:share_plus/share_plus.dart';
 import '../models/sale_model.dart';
 
 class ExportService {
+  // =============================================
+  //    SINGLETON
+  // =============================================
+
   static final ExportService _instance = ExportService._internal();
   factory ExportService() => _instance;
   ExportService._internal();
@@ -221,7 +225,6 @@ class ExportService {
 
   // =============================================
   //    PARTAGER LE FICHIER EXCEL
-  //    (Bluetooth, WhatsApp, Email...)
   // =============================================
 
   Future<void> shareExcelFile(String filePath) async {
@@ -238,8 +241,9 @@ class ExportService {
   }
 
   // =============================================
-  //    EXPORTER POUR GOOGLE SHEETS
-  //    (CSV dans le presse-papiers + partage)
+  //    EXPORTER POUR GOOGLE SHEETS (CSV)
+  //    Séparateur = tabulation pour import
+  //    direct dans Google Sheets
   // =============================================
 
   Future<String> exportToCSV({
@@ -249,48 +253,57 @@ class ExportService {
     try {
       final buffer = StringBuffer();
 
+      // ═══ EN-TÊTE UTF-8 BOM (pour Excel/Sheets) ═══
+      buffer.write('\uFEFF');
+
       // ═══ FEUILLE 1 : RÉSUMÉ ═══
+      // Utiliser TAB comme séparateur (meilleur pour Google Sheets)
+      const sep = '\t';
+
       buffer.writeln('=== RÉSUMÉ DES VENTES ===');
       buffer.writeln(
-          'N° Ticket;Date;Heure;Caissier;Nb Articles;Nb Lignes;Total (DZ);Payé (DZ);Monnaie (DZ);Paiement');
+          'N° Ticket${sep}Date${sep}Heure${sep}Caissier${sep}'
+          'Nb Articles${sep}Nb Lignes${sep}Total (DZ)${sep}'
+          'Payé (DZ)${sep}Monnaie (DZ)${sep}Paiement');
 
       double grandTotal = 0;
       for (final sale in sales) {
         grandTotal += sale.totalAmount;
         buffer.writeln(
-            '#${sale.id.substring(sale.id.length - 6)};'
-            '${sale.formattedDate};'
-            '${sale.formattedTime};'
-            '${sale.cashierName};'
-            '${sale.totalItems};'
-            '${sale.items.length};'
-            '${sale.totalAmount.toStringAsFixed(0)};'
-            '${sale.amountPaid.toStringAsFixed(0)};'
-            '${sale.change.toStringAsFixed(0)};'
+            '#${sale.id.substring(sale.id.length - 6)}$sep'
+            '${sale.formattedDate}$sep'
+            '${sale.formattedTime}$sep'
+            '${sale.cashierName}$sep'
+            '${sale.totalItems}$sep'
+            '${sale.items.length}$sep'
+            '${sale.totalAmount.toStringAsFixed(0)}$sep'
+            '${sale.amountPaid.toStringAsFixed(0)}$sep'
+            '${sale.change.toStringAsFixed(0)}$sep'
             '${_paymentLabel(sale.paymentMethod)}');
       }
 
       buffer.writeln('');
-      buffer.writeln('TOTAL;${grandTotal.toStringAsFixed(0)} DZ');
+      buffer.writeln('TOTAL${sep}${grandTotal.toStringAsFixed(0)} DZ');
       buffer.writeln('');
       buffer.writeln('');
 
       // ═══ FEUILLE 2 : DÉTAILS ═══
       buffer.writeln('=== DÉTAILS DES ARTICLES ===');
       buffer.writeln(
-          'N° Ticket;Date;Caissier;N° Ligne;Article;Qté;Prix Unitaire (DZ);Montant (DZ)');
+          'N° Ticket${sep}Date${sep}Caissier${sep}N° Ligne${sep}'
+          'Article${sep}Qté${sep}Prix Unitaire (DZ)${sep}Montant (DZ)');
 
       for (final sale in sales) {
         for (int j = 0; j < sale.items.length; j++) {
           final item = sale.items[j];
           buffer.writeln(
-              '#${sale.id.substring(sale.id.length - 6)};'
-              '${sale.formattedDate};'
-              '${sale.cashierName};'
-              '${j + 1};'
-              '${item.product.name};'
-              '${item.quantity};'
-              '${item.product.price.toStringAsFixed(0)};'
+              '#${sale.id.substring(sale.id.length - 6)}$sep'
+              '${sale.formattedDate}$sep'
+              '${sale.cashierName}$sep'
+              '${j + 1}$sep'
+              '${item.product.name}$sep'
+              '${item.quantity}$sep'
+              '${item.product.price.toStringAsFixed(0)}$sep'
               '${item.totalPrice.toStringAsFixed(0)}');
         }
       }
@@ -299,6 +312,8 @@ class ExportService {
       final directory = await getApplicationDocumentsDirectory();
       final filePath = '${directory.path}/$fileName.csv';
       final file = File(filePath);
+
+      // ✅ CORRIGÉ : import dart:convert ajouté → utf8 reconnu
       await file.writeAsString(buffer.toString(), encoding: utf8);
 
       debugPrint('CSV sauvegardé: $filePath');
@@ -311,14 +326,14 @@ class ExportService {
 
   // =============================================
   //    PARTAGER LE CSV
-  //    (pour coller dans Google Sheets)
   // =============================================
 
   Future<void> shareCSVFile(String filePath) async {
     try {
       await Share.shareXFiles(
         [XFile(filePath)],
-        text: '📊 Historique des ventes (CSV) - Importez dans Google Sheets',
+        text: '📊 Historique des ventes (CSV) - '
+            'Importez dans Google Sheets',
         subject: 'Export Ventes CSV',
       );
     } catch (e) {
@@ -326,6 +341,10 @@ class ExportService {
       rethrow;
     }
   }
+
+  // =============================================
+  //    LABEL PAIEMENT
+  // =============================================
 
   String _paymentLabel(String method) {
     switch (method) {

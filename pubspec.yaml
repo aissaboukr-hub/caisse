@@ -24,7 +24,7 @@ dependencies:
   # Partage
   share_plus: ^10.0.0
   # HTTP pour Google Sheets
-  http: ^1.2.2
+  http: ^1.2.1
   # Chemin système
   path_provider: ^2.1.4
   # Permissions caméra/stockage
@@ -43,6 +43,11 @@ dependencies:
   # Bluetooth thermal printer
   esc_pos_utils: ^1.1.0
   # ESC/POS commands
+  googleapis: ^13.2.0
+  googleapis_auth: ^1.6.0
+  google_sign_in: ^6.2.2
+  extension_google_sign_in_as_googleapis_auth: ^2.0.12
+  url_launcher: ^6.2.6
 
 dev_dependencies:
   flutter_test:
